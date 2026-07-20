@@ -1,0 +1,81 @@
+%YAML:1.0
+
+#common parameters
+imu: 1
+num_of_cam: 2
+
+imu_topic: "/imu0"
+image0_topic: "/cam0/image_raw"
+image1_topic: "/cam1/image_raw"
+
+output_path: "/home/jun/record/vins_output_euroc/track_cond"
+
+# LOG-ONLY per-frame visual-constraint conditioning sidecar (Stage 1).
+# Records logdet/cond/mineig of three 2x2 spectral summaries per frame:
+#   (A) unweighted bearing covariance
+#   (B) parallax-weighted bearing covariance
+#   (C) flow-direction scatter  <- closest proxy to GFT-VINS M(R) degenerate collapse
+# Output: frontend_track_cond.csv
+frontend_track_cond_log_enable: 1
+
+# All other log-only sidecars off (bit-identical baseline)
+frontend_min_eig_log_enable: 0
+frontend_depth_diversity_log_enable: 0
+frontend_surplus_quality_log_enable: 0
+
+cam0_calib: "euroc_left_cam.yaml"
+cam1_calib: "euroc_right_cam.yaml"
+image_width:  752
+image_height: 480
+
+# Extrinsic parameter between IMU and Camera (EuRoC ground truth)
+estimate_extrinsic: 0
+
+body_T_cam0: !!opencv-matrix
+   rows: 4
+   cols: 4
+   dt: d
+   data: [ 0.0148655429818, -0.999880929698,  0.00414029679422, -0.0216401454975,
+           0.999557249008,   0.0149672133247,  0.025715529948,   -0.064676986768,
+          -0.0257744366974,  0.00375618835797, 0.999660727178,    0.00981073058949,
+           0.0,              0.0,              0.0,               1.0 ]
+
+body_T_cam1: !!opencv-matrix
+   rows: 4
+   cols: 4
+   dt: d
+   data: [ 0.0125552670891, -0.999755099723,  0.0182237714554, -0.0198435579556,
+           0.999598781151,   0.0130119051815,  0.0251588363115,  0.0453689425024,
+          -0.0253898008918,  0.0179005838253,  0.999517347078,   0.00786212447038,
+           0.0,              0.0,              0.0,              1.0 ]
+
+#IMU parameters (ADIS16448, EuRoC)
+acc_n: 0.08
+gyr_n: 0.004
+acc_w: 0.00004
+gyr_w: 2.0e-6
+g_norm: 9.81007
+
+#feature tracker parameters
+max_cnt: 150
+min_dist: 30
+freq: 10
+F_threshold: 1.0
+show_track: 0
+flow_back: 1
+
+#optimization parameters
+max_solver_time: 0.04
+max_num_iterations: 8
+keyframe_parallax: 10.0
+
+#unsynchronization parameters
+estimate_td: 0
+td: 0.0
+
+multiple_thread: 1
+
+#loop closure parameters
+load_previous_pose_graph: 0
+pose_graph_save_path: "/home/jun/record/vins_output_euroc/track_cond/pose_graph/"
+save_image: 0

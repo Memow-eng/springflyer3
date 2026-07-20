@@ -22,6 +22,7 @@ int main(int argc, char *argv[])
     // Controller controller(param);
     LinearControl controller(param);
     PX4CtrlFSM fsm(param, controller);
+    fsm.odom_data.config_quality(param.odom_quality);
 
     ros::Subscriber state_sub =
         nh.subscribe<mavros_msgs::State>("/mavros/state",

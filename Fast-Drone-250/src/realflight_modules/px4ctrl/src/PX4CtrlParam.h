@@ -30,6 +30,14 @@ public:
 		double bat;
 	};
 
+	struct OdomQuality
+	{
+		bool enable;
+		double degraded_threshold;
+		double reject_threshold;
+		double max_unreliable_duration;
+	};
+
 	struct ThrustMapping
 	{
 		bool print_val;
@@ -60,6 +68,7 @@ public:
 	Gain gain;
 	RotorDrag rt_drag;
 	MsgTimeout msg_timeout;
+	OdomQuality odom_quality;
 	RCReverse rc_reverse;
 	ThrustMapping thr_map;
 	AutoTakeoffLand takeoff_land;

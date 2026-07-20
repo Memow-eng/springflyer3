@@ -3,7 +3,9 @@
 	<node pkg="px4ctrl" type="px4ctrl_node" name="px4ctrl" output="screen">
         	<!-- <remap from="~odom" to="/vicon_imu_ekf_odom" /> -->
 			
-			<remap from="~odom" to="/vins_fusion/imu_propagate" />
+			<!-- Use backend VIO odometry for safety while /imu_propagate is being tuned. -->
+			<!-- <remap from="~odom" to="/vins_fusion/imu_propagate" /> -->
+			<remap from="~odom" to="/vins_fusion/odometry" />
 
 		<remap from="~cmd" to="/position_cmd" />
 

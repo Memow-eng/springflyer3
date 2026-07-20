@@ -47,7 +47,7 @@ body_T_cam1: !!opencv-matrix
 multiple_thread: 1
 
 #feature traker paprameters
-max_cnt: 150     # max featur  e number in feature tracking
+max_cnt: 150     # max feature number in feature tracking
 min_dist: 30            # min distance between two features 
 freq: 10                # frequence (Hz) of publish tracking result. At least 10Hz for good estimation. If set 0, the frequence will be same as raw image 
 F_threshold: 1.0        # ransac threshold (pixel)
@@ -56,13 +56,19 @@ flow_back: 1            # perform forward and backward optical flow to improve f
 
 # Backend observation selector.
 # 0 = off/original, 1 = log only, 2 = gate visual factors after initialization warmup.
-backend_selector_mode: 1
-backend_selector_warmup_frames: 10
+backend_selector_mode: 2
+backend_selector_warmup_frames: 40
 backend_landmark_budget: 100      # legacy; conservative compression mode does not drop whole landmarks
-backend_max_obs_per_feature: 4
-backend_selector_min_total_obs: 500
+backend_max_obs_per_feature: 6
+backend_selector_min_total_obs: 800
 backend_selector_min_track_len: 8
 z_drift_state_log_enable: 1
+frontend_depth_diversity_log_enable: 0
+# LOG-ONLY per-frame visual-constraint conditioning (logdet/cond of bearing +
+# parallax-weighted + flow-direction 2x2 scatter). Default off = bit-identical.
+frontend_track_cond_log_enable: 0
+frontend_surplus_quality_log_enable: 0
+frontend_surplus_log_extra: 30
 # Frontend new-feature distribution. Existing tracked features are never removed by this block.
 frontend_grid_feature_enable: 0
 frontend_grid_cols: 12

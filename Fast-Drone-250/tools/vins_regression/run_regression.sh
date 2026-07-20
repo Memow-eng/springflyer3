@@ -11,7 +11,7 @@ BAG_RATE="${BAG_RATE:-3.0}"
 mkdir -p "$OUT"
 SUMMARY="$OUT/summary.csv"
 METADATA="$OUT/metadata.txt"
-echo "bag,expect_init,init_success,pass,odom_count,imu_count,first_stamp,last_stamp,duration,first_x,first_y,first_z,last_x,last_y,last_z,end_norm,max_rel,max_step,max_speed,imu_first_cov0,imu_last_cov0,init_finish_count,gate_accept_count,sanity_reject_count,failure_count,run_dir" > "$SUMMARY"
+echo "bag,expect_init,init_success,pass,odom_count,imu_count,first_stamp,last_stamp,duration,first_x,first_y,first_z,last_x,last_y,last_z,end_norm,max_rel,max_step,max_speed,imu_first_cov0,imu_last_cov0,init_finish_count,gate_accept_count,sanity_reject_count,failure_count,run_dir,rect_count,rect_last_x,rect_last_y,rect_last_z,rect_end_norm" > "$SUMMARY"
 
 write_metadata() {
     local config="$ROOT/VINS-Fusion/config/fast_drone_250.yaml"
@@ -58,7 +58,8 @@ run_one() {
     stem="$(basename "$bag" .bag)"
     local run_dir="$OUT/${stem}_run${run_idx}"
     mkdir -p "$run_dir/ros_home" "$run_dir/ros_log" "$run_dir/records"
-    rm -f /tmp/vins_output/backend_selector_stats.csv /tmp/vins_output/vins_state_log.csv /tmp/vins_output/frontend_coverage_stats.csv /tmp/vins_output/backend_feature_fate.csv /tmp/vins_output/backend_feature_observability.csv
+    mkdir -p /tmp/vins_output
+    rm -f /tmp/vins_output/backend_selector_stats.csv /tmp/vins_output/vins_state_log.csv /tmp/vins_output/frontend_coverage_stats.csv /tmp/vins_output/backend_feature_fate.csv /tmp/vins_output/backend_feature_observability.csv /tmp/vins_output/frontend_oldpoint_death.csv /tmp/vins_output/backend_death_reason.csv /tmp/vins_output/backend_reproj_summary.csv /tmp/vins_output/backend_observability_spectrum.csv /tmp/vins_output/frontend_depth_diversity.csv /tmp/vins_output/frontend_surplus_quality.csv
 
     source /opt/ros/noetic/setup.bash
     source "$ROOT/devel/setup.bash"
@@ -87,17 +88,17 @@ run_one() {
     }
     trap cleanup_run RETURN
 
-    roscore -p "$port" > "$run_dir/roscore.log" 2>&1 &
+    roscore -p "$port" > "$run_dir/roscore.log" 2>&1 < /dev/null &
     core_pid=$!
     sleep 2
 
-    roslaunch vins fast_drone_250.launch > "$run_dir/vins_launch.log" 2>&1 &
+    roslaunch vins fast_drone_250.launch > "$run_dir/vins_launch.log" 2>&1 < /dev/null &
     launch_pid=$!
     sleep 6
 
     /usr/bin/python3 "$ROOT/tools/vins_regression/record_odom_topics.py" "$run_dir/records" \
-        /vins_fusion/odometry /vins_fusion/imu_propagate \
-        > "$run_dir/recorder.log" 2>&1 &
+        /vins_fusion/odometry /vins_fusion/imu_propagate /loop_fusion/odometry_rect \
+        > "$run_dir/recorder.log" 2>&1 < /dev/null &
     rec_pid=$!
     sleep 1
 
@@ -125,11 +126,29 @@ run_one() {
     if [[ -f /tmp/vins_output/frontend_coverage_stats.csv ]]; then
         cp /tmp/vins_output/frontend_coverage_stats.csv "$run_dir/frontend_coverage_stats.csv"
     fi
+    if [[ -f /tmp/vins_output/frontend_oldpoint_death.csv ]]; then
+        cp /tmp/vins_output/frontend_oldpoint_death.csv "$run_dir/frontend_oldpoint_death.csv"
+    fi
+    if [[ -f /tmp/vins_output/frontend_depth_diversity.csv ]]; then
+        cp /tmp/vins_output/frontend_depth_diversity.csv "$run_dir/frontend_depth_diversity.csv"
+    fi
+    if [[ -f /tmp/vins_output/frontend_surplus_quality.csv ]]; then
+        cp /tmp/vins_output/frontend_surplus_quality.csv "$run_dir/frontend_surplus_quality.csv"
+    fi
+    if [[ -f /tmp/vins_output/backend_observability_spectrum.csv ]]; then
+        cp /tmp/vins_output/backend_observability_spectrum.csv "$run_dir/backend_observability_spectrum.csv"
+    fi
     if [[ -f /tmp/vins_output/backend_feature_fate.csv ]]; then
         cp /tmp/vins_output/backend_feature_fate.csv "$run_dir/backend_feature_fate.csv"
     fi
     if [[ -f /tmp/vins_output/backend_feature_observability.csv ]]; then
         cp /tmp/vins_output/backend_feature_observability.csv "$run_dir/backend_feature_observability.csv"
+    fi
+    if [[ -f /tmp/vins_output/backend_death_reason.csv ]]; then
+        cp /tmp/vins_output/backend_death_reason.csv "$run_dir/backend_death_reason.csv"
+    fi
+    if [[ -f /tmp/vins_output/backend_reproj_summary.csv ]]; then
+        cp /tmp/vins_output/backend_reproj_summary.csv "$run_dir/backend_reproj_summary.csv"
     fi
     /usr/bin/python3 "$ROOT/tools/vins_regression/summarize_run.py" "$run_dir" "$bag" "$expect_init" >> "$SUMMARY"
 }

@@ -16,6 +16,10 @@ FIELDS = [
     "imu_first_cov0", "imu_last_cov0",
     "init_finish_count", "gate_accept_count", "sanity_reject_count", "failure_count",
     "run_dir",
+    # Loop-closure corrected trajectory (/loop_fusion/odometry_rect). Appended per
+    # AGENTS.md schema-freeze rule: new columns only at the end. Empty when loop
+    # fusion is disabled or produced no rect output.
+    "rect_count", "rect_last_x", "rect_last_y", "rect_last_z", "rect_end_norm",
 ]
 
 
@@ -109,8 +113,10 @@ def main():
     records = os.path.join(run_dir, "records")
     odom_rows = read_rows(os.path.join(records, "vins_fusion__odometry.csv"))
     imu_rows = read_rows(os.path.join(records, "vins_fusion__imu_propagate.csv"))
+    rect_rows = read_rows(os.path.join(records, "loop_fusion__odometry_rect.csv"))
     odom = trajectory_metrics(odom_rows)
     imu = trajectory_metrics(imu_rows)
+    rect = trajectory_metrics(rect_rows)
 
     log_path = os.path.join(run_dir, "vins_launch.log")
     init_finish_count = count_log(log_path, r"Initialization finish")
@@ -151,6 +157,11 @@ def main():
         "sanity_reject_count": sanity_reject_count,
         "failure_count": failure_count,
         "run_dir": run_dir,
+        "rect_count": rect["count"],
+        "rect_last_x": rect["last_x"],
+        "rect_last_y": rect["last_y"],
+        "rect_last_z": rect["last_z"],
+        "rect_end_norm": rect["end_norm"],
     }
     writer = csv.DictWriter(sys.stdout, fieldnames=FIELDS)
     writer.writerow(row)

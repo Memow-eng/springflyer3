@@ -89,4 +89,5 @@ public:
     bool stereo_cam;
     int n_id;
     bool hasPrediction;
+    long oldpoint_death_frame_seq_;
 };

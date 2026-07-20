@@ -82,6 +82,11 @@ extern int BACKEND_FEATURE_OBSERVABILITY_SIDECAR_LOG_ENABLE;
 extern int FRONTEND_MIN_EIG_LOG_ENABLE;
 extern double FRONTEND_MIN_EIG;
 extern double FRONTEND_LOW_TEX_COVERAGE;
+extern int FRONTEND_DEPTH_DIVERSITY_LOG_ENABLE;
+extern int FRONTEND_TRACK_COND_LOG_ENABLE; // log-only per-frame visual-constraint conditioning (logdet/cond)
+extern int FRONTEND_SURPLUS_QUALITY_LOG_ENABLE;
+extern int FRONTEND_SURPLUS_LOG_EXTRA;
+extern double FRONTEND_GROUND_Y_RATIO; // exclude bottom fraction from new-point detection (0=off)
 
 void readParameters(std::string config_file);
 

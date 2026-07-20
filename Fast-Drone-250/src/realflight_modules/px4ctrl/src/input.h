@@ -60,9 +60,18 @@ public:
 
   nav_msgs::Odometry msg;
   ros::Time rcv_stamp;
+  ros::Time quality_bad_start_stamp;
   bool recv_new_msg;
+  bool quality_check_enable;
+  bool quality_degraded;
+  bool quality_unreliable;
+  double quality_degraded_threshold;
+  double quality_reject_threshold;
+  double quality_max_unreliable_duration;
+  double last_quality_cov;
 
   Odom_Data_t();
+  void config_quality(const Parameter_t::OdomQuality &quality);
   void feed(nav_msgs::OdometryConstPtr pMsg);
 };
 

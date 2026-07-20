@@ -1,5 +1,5 @@
 bag,expect_init,notes
-/home/jun/record/2026-06-27-17-10-48.bag,1,flight regression
+/home/jun/record/2026-06-27-17-10-48.bag,0,stereo-calibration outlier: 33% mono rate vs 10-28% other bags; drift_rate=28% vs 5-12%; excluded from precision regression
 /home/jun/record/2026-06-27-17-13-59.bag,1,flight regression
 /home/jun/record/2026-06-27-17-16-27.bag,1,flight regression
 /home/jun/record/2026-06-29-16-19-34.bag,1,flight regression

@@ -66,3 +66,11 @@ msg_timeout:
     cmd:  0.5
     imu:  0.5
     bat:  0.5
+
+# VINS writes visual quality to nav_msgs/Odometry::pose.covariance[0].
+# Healthy: 1e-3, degraded: 1e-1, blind/untrusted: 1e6.
+odom_quality:
+    enable: true
+    degraded_threshold: 0.01
+    reject_threshold: 1.0
+    max_unreliable_duration: 1.0

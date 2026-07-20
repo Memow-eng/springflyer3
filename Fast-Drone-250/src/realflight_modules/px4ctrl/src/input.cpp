@@ -1,4 +1,5 @@
 #include "input.h"
+#include <cmath>
 
 RC_Data_t::RC_Data_t()
 {
@@ -119,17 +120,79 @@ bool RC_Data_t::check_centered()
 Odom_Data_t::Odom_Data_t()
 {
     rcv_stamp = ros::Time(0);
+    quality_bad_start_stamp = ros::Time(0);
     q.setIdentity();
     recv_new_msg = false;
+    quality_check_enable = true;
+    quality_degraded = false;
+    quality_unreliable = false;
+    quality_degraded_threshold = 1e-2;
+    quality_reject_threshold = 1.0;
+    quality_max_unreliable_duration = 1.0;
+    last_quality_cov = 0.0;
 };
+
+void Odom_Data_t::config_quality(const Parameter_t::OdomQuality &quality)
+{
+    quality_check_enable = quality.enable;
+    quality_degraded_threshold = quality.degraded_threshold;
+    quality_reject_threshold = quality.reject_threshold;
+    quality_max_unreliable_duration = quality.max_unreliable_duration;
+}
 
 void Odom_Data_t::feed(nav_msgs::OdometryConstPtr pMsg)
 {
     ros::Time now = ros::Time::now();
+    const double quality_cov = pMsg->pose.covariance[0];
+    last_quality_cov = quality_cov;
+    const bool quality_finite = std::isfinite(quality_cov);
+    const bool reject_quality =
+        quality_check_enable &&
+        (!quality_finite || quality_cov > quality_reject_threshold);
+
+    if (reject_quality)
+    {
+        if (quality_bad_start_stamp == ros::Time(0))
+            quality_bad_start_stamp = now;
+        const double bad_duration = (now - quality_bad_start_stamp).toSec();
+        quality_unreliable = true;
+        quality_degraded = false;
+        recv_new_msg = false;
+
+        if (bad_duration <= quality_max_unreliable_duration && rcv_stamp != ros::Time(0))
+        {
+            // Keep the last trusted odom briefly, but never ingest the bad pose.
+            rcv_stamp = now;
+            ROS_WARN_THROTTLE(1.0,
+                              "[px4ctrl] Holding last trusted odom: quality_cov=%.3g bad_for=%.2fs",
+                              quality_cov, bad_duration);
+        }
+        else
+        {
+            rcv_stamp = ros::Time(0);
+            ROS_ERROR_THROTTLE(1.0,
+                               "[px4ctrl] Reject odom: quality_cov=%.3g bad_for=%.2fs, treating odom as timeout",
+                               quality_cov, bad_duration);
+        }
+        return;
+    }
 
     msg = *pMsg;
     rcv_stamp = now;
     recv_new_msg = true;
+    quality_bad_start_stamp = ros::Time(0);
+    quality_unreliable = false;
+    quality_degraded =
+        quality_check_enable &&
+        quality_finite &&
+        quality_cov > quality_degraded_threshold;
+
+    if (quality_degraded)
+    {
+        ROS_WARN_THROTTLE(1.0,
+                          "[px4ctrl] Odom degraded: quality_cov=%.3g threshold=%.3g",
+                          quality_cov, quality_degraded_threshold);
+    }
 
     uav_utils::extract_odometry(pMsg, p, v, q, w);
 

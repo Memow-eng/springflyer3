@@ -255,6 +255,201 @@ void writeNewPointQualitySidecar(double timestamp,
             << r.would_cull_by_floor << '\n';
     }
 }
+
+// Log-only record for one tracked point's stereo disparity. Pure sidecar:
+// touches no tracking state, so removing this block leaves the trajectory
+// bit-for-bit unchanged. disp = u_left - u_right for points matched in both
+// images (mono = left-only, no right match). Stage-0 records raw per-point
+// disparity so the real histogram can be inspected before any depth-bucket
+// thresholds are chosen (see README_frontend_depth_diversity_design.md).
+struct DepthDiversityRow
+{
+    int feature_id = -1;
+    int track_cnt = 0;
+    float x = 0.f;
+    float y = 0.f;
+    int is_stereo = 0;   // 1 = matched in right image, 0 = mono (left-only)
+    double disp_px = -1.0;
+    double depth_m = -1.0;
+};
+
+void writeDepthDiversitySidecar(double timestamp,
+                                int frame_seq,
+                                const std::vector<DepthDiversityRow> &rows)
+{
+    if (OUTPUT_FOLDER.empty())
+        return;
+
+    const std::string path = OUTPUT_FOLDER + "/frontend_depth_diversity.csv";
+    static bool header_written = false;
+    std::ofstream out(path.c_str(), std::ios::app);
+    if (!out.is_open())
+        return;
+
+    if (!header_written)
+    {
+        out << "timestamp,frame_seq,feature_id,track_cnt,x,y,"
+               "is_stereo,disp_px,depth_m\n";
+        header_written = true;
+    }
+
+    for (const auto &r : rows)
+    {
+        out << std::fixed << std::setprecision(9)
+            << timestamp << ','
+            << frame_seq << ','
+            << r.feature_id << ','
+            << r.track_cnt << ','
+            << r.x << ','
+            << r.y << ','
+            << r.is_stereo << ','
+            << r.disp_px << ','
+            << r.depth_m << '\n';
+    }
+}
+
+// Log-only: per-frame surplus candidate quality vs kept candidate quality.
+// When FRONTEND_SURPLUS_QUALITY_LOG_ENABLE=1, extractGridFeatures() (non-grid
+// path) over-requests goodFeaturesToTrack by FRONTEND_SURPLUS_LOG_EXTRA to
+// expose candidates that would be discarded. The first total_need candidates
+// are taken as n_pts (bit-identical to flag=0 path; goodFeaturesToTrack sorts
+// by Shi-Tomasi response so the top-N subset is stable). Surplus candidates
+// are logged here for quality comparison. See README_frontend_depth_diversity_design.md.
+struct SurplusQualityRow
+{
+    double timestamp = 0.0;
+    int frame_seq = 0;
+    int budget = 0;       // total_need: slots to fill
+    int n_kept = 0;       // candidates actually added to n_pts
+    int n_surplus = 0;    // detected - n_kept (> 0 means scene had surplus)
+    float kept_mean_y = 0.f;     // mean image row of kept candidates
+    float surplus_mean_y = 0.f;  // mean image row of surplus candidates (-1 if none)
+    float kept_mean_margin = 0.f;    // mean min-distance to image edge (kept)
+    float surplus_mean_margin = 0.f; // mean min-distance to image edge (surplus)
+};
+
+static void computeMargin(const cv::Point2f &p, int img_cols, int img_rows, float &margin)
+{
+    margin = std::min({p.x, p.y,
+                       static_cast<float>(img_cols - 1) - p.x,
+                       static_cast<float>(img_rows - 1) - p.y});
+}
+
+void writeSurplusQualitySidecar(const SurplusQualityRow &r)
+{
+    if (OUTPUT_FOLDER.empty())
+        return;
+    const std::string path = OUTPUT_FOLDER + "/frontend_surplus_quality.csv";
+    static bool header_written = false;
+    std::ofstream out(path.c_str(), std::ios::app);
+    if (!out.is_open())
+        return;
+    if (!header_written)
+    {
+        out << "timestamp,frame_seq,budget,n_kept,n_surplus,"
+               "kept_mean_y,surplus_mean_y,"
+               "kept_mean_margin,surplus_mean_margin\n";
+        header_written = true;
+    }
+    out << std::fixed << std::setprecision(9)
+        << r.timestamp << ','
+        << r.frame_seq << ','
+        << r.budget << ','
+        << r.n_kept << ','
+        << r.n_surplus << ','
+        << r.kept_mean_y << ','
+        << r.surplus_mean_y << ','
+        << r.kept_mean_margin << ','
+        << r.surplus_mean_margin << '\n';
+}
+
+// Log-only per-frame visual-constraint conditioning sidecar (stage 1).
+// Motivation: four prior frontend feature-layer signals (survival, min_eig,
+// old-point death, coverage/distribution) were all falsified as predictors —
+// see README_frontend_min_eig_logonly.md / README_frontend_oldpoint_death_logonly.md.
+// Those all measured WHERE points sit. GFT-VINS's real lever is logdet /
+// conditioning of the visual constraint geometry, which depends on parallax /
+// motion, not point position. This sidecar records that untested quantity.
+//
+// Per frame we build three 2x2 spectral summaries over the tracked undistorted
+// bearings and log logdet + condition number + min eigenvalue of each:
+//   (A) unweighted covariance   -> coverage baseline (expected null control)
+//   (B) parallax-weighted cov    -> points carrying real translation info
+//   (C) flow-direction scatter   -> degenerate flow (pure rotation / forward
+//                                    motion) collapses one eigenvalue; this is
+//                                    GFT's "epipolar weakens at low parallax"
+//                                    expressed as conditioning.
+// Pure sidecar: reads cur_un_pts / pts_velocity / prev map only, mutates no
+// tracking state. Guarded by FRONTEND_TRACK_COND_LOG_ENABLE; when off (default)
+// the whole block is skipped, so the trajectory stays bit-for-bit unchanged.
+struct TrackCondRow
+{
+    double timestamp = 0.0;
+    int    frame_seq = 0;
+    int    n_tracks = 0;        // tracked points fed to the summaries
+    int    n_with_prev = 0;     // subset with a previous-frame match (2-view info)
+    double mean_parallax = 0.0; // mean inter-frame displacement, normalized coords
+    double med_parallax = 0.0;  // median inter-frame displacement, normalized coords
+    // (A) unweighted bearing covariance
+    double logdet_cov = 0.0;
+    double cond_cov = 0.0;
+    double mineig_cov = 0.0;
+    // (B) parallax-weighted bearing covariance
+    double logdet_wcov = 0.0;
+    double cond_wcov = 0.0;
+    double mineig_wcov = 0.0;
+    // (C) flow-direction scatter
+    double logdet_flow = 0.0;
+    double cond_flow = 0.0;
+    double mineig_flow = 0.0;
+};
+
+// Closed-form spectrum of a symmetric 2x2 [[a,b],[b,c]]. Returns logdet (with
+// eps floor so a degenerate axis gives a large-negative, finite value),
+// condition number lambda_max/lambda_min, and lambda_min.
+static void spectrum2x2(double a, double b, double c,
+                        double &logdet, double &cond, double &min_eig)
+{
+    const double eps = 1e-12;
+    const double tr = a + c;
+    const double diff = std::sqrt(std::max(0.0, (a - c) * (a - c) + 4.0 * b * b));
+    double l_max = 0.5 * (tr + diff);
+    double l_min = 0.5 * (tr - diff);
+    l_max = std::max(l_max, eps);
+    l_min = std::max(l_min, eps);
+    logdet = std::log(l_max) + std::log(l_min);
+    cond = l_max / l_min;
+    min_eig = l_min;
+}
+
+void writeTrackCondSidecar(const TrackCondRow &r)
+{
+    if (OUTPUT_FOLDER.empty())
+        return;
+    const std::string path = OUTPUT_FOLDER + "/frontend_track_cond.csv";
+    static bool header_written = false;
+    std::ofstream out(path.c_str(), std::ios::app);
+    if (!out.is_open())
+        return;
+    if (!header_written)
+    {
+        out << "timestamp,frame_seq,n_tracks,n_with_prev,mean_parallax,med_parallax,"
+               "logdet_cov,cond_cov,mineig_cov,"
+               "logdet_wcov,cond_wcov,mineig_wcov,"
+               "logdet_flow,cond_flow,mineig_flow\n";
+        header_written = true;
+    }
+    out << std::fixed << std::setprecision(9)
+        << r.timestamp << ','
+        << r.frame_seq << ','
+        << r.n_tracks << ','
+        << r.n_with_prev << ','
+        << r.mean_parallax << ','
+        << r.med_parallax << ','
+        << r.logdet_cov << ',' << r.cond_cov << ',' << r.mineig_cov << ','
+        << r.logdet_wcov << ',' << r.cond_wcov << ',' << r.mineig_wcov << ','
+        << r.logdet_flow << ',' << r.cond_flow << ',' << r.mineig_flow << '\n';
+}
 } // namespace
 
 bool FeatureTracker::inBorder(const cv::Point2f &pt)
@@ -586,6 +781,99 @@ map<int, vector<pair<int, Eigen::Matrix<double, 7, 1>>>> FeatureTracker::trackIm
     cur_un_pts = undistortedPts(cur_pts, m_camera[0]);
     pts_velocity = ptsVelocity(ids, cur_un_pts, cur_un_pts_map, prev_un_pts_map);
 
+    // Log-only: per-frame visual-constraint conditioning (stage 1). Pure sidecar
+    // guarded by FRONTEND_TRACK_COND_LOG_ENABLE; when off (default) this block is
+    // skipped entirely, so the trajectory stays bit-for-bit unchanged. Reads only
+    // cur_un_pts (current undistorted bearings, aligned with ids) and
+    // prev_un_pts_map (previous frame, not yet overwritten). See
+    // README_frontend_track_cond_logonly.md.
+    if (FRONTEND_TRACK_COND_LOG_ENABLE && cur_un_pts.size() >= 3)
+    {
+        static int track_cond_frame_seq = 0;
+        TrackCondRow row;
+        row.timestamp = cur_time;
+        row.frame_seq = track_cond_frame_seq++;
+        row.n_tracks = static_cast<int>(cur_un_pts.size());
+
+        // Mean of current bearings for mean-removed covariance.
+        double mx = 0.0, my = 0.0;
+        for (const auto &p : cur_un_pts) { mx += p.x; my += p.y; }
+        mx /= cur_un_pts.size();
+        my /= cur_un_pts.size();
+
+        // Accumulators for (A) unweighted cov, (B) parallax-weighted cov,
+        // (C) flow-direction scatter. b* are off-diagonal terms.
+        double a_cov = 0.0, b_cov = 0.0, c_cov = 0.0;
+        double a_w = 0.0, b_w = 0.0, c_w = 0.0, w_sum = 0.0;
+        double a_flow = 0.0, b_flow = 0.0, c_flow = 0.0;
+        int flow_cnt = 0;
+        std::vector<double> parallax;
+        parallax.reserve(cur_un_pts.size());
+
+        for (size_t i = 0; i < cur_un_pts.size(); ++i)
+        {
+            const double dx = cur_un_pts[i].x - mx;
+            const double dy = cur_un_pts[i].y - my;
+            a_cov += dx * dx;
+            b_cov += dx * dy;
+            c_cov += dy * dy;
+
+            // Inter-frame displacement from previous undistorted position.
+            const auto prev_it = prev_un_pts_map.find(ids[i]);
+            if (prev_it != prev_un_pts_map.end())
+            {
+                const double fx = cur_un_pts[i].x - prev_it->second.x;
+                const double fy = cur_un_pts[i].y - prev_it->second.y;
+                const double mag = std::sqrt(fx * fx + fy * fy);
+                parallax.push_back(mag);
+
+                // (B) covariance weighted by parallax magnitude: points that
+                // actually carry translation information dominate the shape.
+                a_w += mag * dx * dx;
+                b_w += mag * dx * dy;
+                c_w += mag * dy * dy;
+                w_sum += mag;
+
+                // (C) unit flow direction scatter: degenerate flow field
+                // (pure rotation / pure forward motion) collapses one axis.
+                if (mag > 1e-9)
+                {
+                    const double ux = fx / mag, uy = fy / mag;
+                    a_flow += ux * ux;
+                    b_flow += ux * uy;
+                    c_flow += uy * uy;
+                    ++flow_cnt;
+                }
+            }
+        }
+
+        row.n_with_prev = static_cast<int>(parallax.size());
+        if (!parallax.empty())
+        {
+            double sum = 0.0;
+            for (double v : parallax) sum += v;
+            row.mean_parallax = sum / parallax.size();
+            std::vector<double> sorted = parallax;
+            std::sort(sorted.begin(), sorted.end());
+            row.med_parallax = sorted[sorted.size() / 2];
+        }
+
+        // Normalize by count / weight so logdet measures shape, not point count.
+        const double inv_n = 1.0 / static_cast<double>(cur_un_pts.size());
+        spectrum2x2(a_cov * inv_n, b_cov * inv_n, c_cov * inv_n,
+                    row.logdet_cov, row.cond_cov, row.mineig_cov);
+        if (w_sum > 1e-9)
+            spectrum2x2(a_w / w_sum, b_w / w_sum, c_w / w_sum,
+                        row.logdet_wcov, row.cond_wcov, row.mineig_wcov);
+        if (flow_cnt > 0)
+        {
+            const double inv_f = 1.0 / static_cast<double>(flow_cnt);
+            spectrum2x2(a_flow * inv_f, b_flow * inv_f, c_flow * inv_f,
+                        row.logdet_flow, row.cond_flow, row.mineig_flow);
+        }
+        writeTrackCondSidecar(row);
+    }
+
     if(!_img1.empty() && stereo_cam)
     {
         ids_right.clear();
@@ -630,6 +918,48 @@ map<int, vector<pair<int, Eigen::Matrix<double, 7, 1>>>> FeatureTracker::trackIm
         }
         prev_un_right_pts_map = cur_un_right_pts_map;
     }
+
+    // Log-only: stereo disparity per tracked point. Pure sidecar guarded by
+    // FRONTEND_DEPTH_DIVERSITY_LOG_ENABLE; when off (default) this block is
+    // skipped entirely, so the trajectory stays bit-for-bit unchanged. Joins
+    // left cur_pts/ids against right cur_right_pts/ids_right by feature_id.
+    // disp = u_left - u_right; depth Z = fx * baseline / disp (~19.72 / disp
+    // for this rig). Left-only points are logged as mono (disp/depth = -1).
+    if (FRONTEND_DEPTH_DIVERSITY_LOG_ENABLE && !cur_pts.empty())
+    {
+        static int depth_diversity_frame_seq = 0;
+        const int frame_seq = depth_diversity_frame_seq++;
+        const double fx_baseline = 388.9214782714844 * 0.0507;
+
+        std::map<int, float> right_x_by_id;
+        if (!_img1.empty() && stereo_cam)
+        {
+            for (size_t j = 0; j < ids_right.size(); ++j)
+                right_x_by_id[ids_right[j]] = cur_right_pts[j].x;
+        }
+
+        std::vector<DepthDiversityRow> rows;
+        rows.reserve(cur_pts.size());
+        for (size_t i = 0; i < cur_pts.size(); ++i)
+        {
+            DepthDiversityRow r;
+            r.feature_id = ids[i];
+            r.track_cnt = i < track_cnt.size() ? track_cnt[i] : 0;
+            r.x = cur_pts[i].x;
+            r.y = cur_pts[i].y;
+            auto it = right_x_by_id.find(ids[i]);
+            if (it != right_x_by_id.end())
+            {
+                const double disp = static_cast<double>(cur_pts[i].x) - static_cast<double>(it->second);
+                r.is_stereo = 1;
+                r.disp_px = disp;
+                r.depth_m = (disp > 1e-3) ? fx_baseline / disp : -1.0;
+            }
+            rows.push_back(r);
+        }
+        writeDepthDiversitySidecar(cur_time, frame_seq, rows);
+    }
+
     if(SHOW_TRACK)
         drawTrack(cur_img, rightImg, ids, cur_pts, cur_right_pts, prevLeftPtsMap);
 

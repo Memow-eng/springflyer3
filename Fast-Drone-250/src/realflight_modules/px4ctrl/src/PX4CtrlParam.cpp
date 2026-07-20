@@ -30,6 +30,11 @@ void Parameter_t::config_from_ros_handle(const ros::NodeHandle &nh)
 	read_essential_param(nh, "msg_timeout/imu", msg_timeout.imu);
 	read_essential_param(nh, "msg_timeout/bat", msg_timeout.bat);
 
+	nh.param("odom_quality/enable", odom_quality.enable, true);
+	nh.param("odom_quality/degraded_threshold", odom_quality.degraded_threshold, 1e-2);
+	nh.param("odom_quality/reject_threshold", odom_quality.reject_threshold, 1.0);
+	nh.param("odom_quality/max_unreliable_duration", odom_quality.max_unreliable_duration, 1.0);
+
 	read_essential_param(nh, "pose_solver", pose_solver);
 	read_essential_param(nh, "mass", mass);
 	read_essential_param(nh, "gra", gra);

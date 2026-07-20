@@ -64,6 +64,11 @@ int BACKEND_FEATURE_OBSERVABILITY_SIDECAR_LOG_ENABLE = 0;
 int FRONTEND_MIN_EIG_LOG_ENABLE = 0;
 double FRONTEND_MIN_EIG = 0.0;
 double FRONTEND_LOW_TEX_COVERAGE = 0.0;
+int FRONTEND_DEPTH_DIVERSITY_LOG_ENABLE = 0;
+int FRONTEND_TRACK_COND_LOG_ENABLE = 0;
+int FRONTEND_SURPLUS_QUALITY_LOG_ENABLE = 0;
+int FRONTEND_SURPLUS_LOG_EXTRA = 30;
+double FRONTEND_GROUND_Y_RATIO = 0.0;
 
 
 template <typename T>
@@ -134,6 +139,11 @@ void readParameters(std::string config_file)
     readOptionalParam(fsSettings, "frontend_min_eig_log_enable", FRONTEND_MIN_EIG_LOG_ENABLE);
     readOptionalParam(fsSettings, "frontend_min_eig", FRONTEND_MIN_EIG);
     readOptionalParam(fsSettings, "frontend_low_tex_coverage", FRONTEND_LOW_TEX_COVERAGE);
+    readOptionalParam(fsSettings, "frontend_depth_diversity_log_enable", FRONTEND_DEPTH_DIVERSITY_LOG_ENABLE);
+    readOptionalParam(fsSettings, "frontend_track_cond_log_enable", FRONTEND_TRACK_COND_LOG_ENABLE);
+    readOptionalParam(fsSettings, "frontend_surplus_quality_log_enable", FRONTEND_SURPLUS_QUALITY_LOG_ENABLE);
+    readOptionalParam(fsSettings, "frontend_surplus_log_extra", FRONTEND_SURPLUS_LOG_EXTRA);
+    readOptionalParam(fsSettings, "frontend_ground_y_ratio", FRONTEND_GROUND_Y_RATIO);
 
     MULTIPLE_THREAD = fsSettings["multiple_thread"];
 
